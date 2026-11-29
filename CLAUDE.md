@@ -61,8 +61,8 @@ Tables:
 - `bank_spending` — general spending from the bank
 - `secret_investment_spending` — **DEPRECATED** (old pot model). No longer used by the UI; kept for audit history.
 - `secret_investment_transfers` — yearly secret-investment set-aside: `year` (UNIQUE), `amount`, `moved_date`, `note`. One "moved" row per year; reduces the bank.
-- `partners` — the 3 fixed partners (suhaib/mohammed/hisham) with nullable `vesting_start` DATE. Seeded rows with ids `partner_<name>`. Drives the Vesting/Net Worth pages and Hisham's activation as a 10% profit partner.
-- `partner_withdrawals` — share-based withdrawals (drawn against the partner's accumulated 10% share); CHECK on partner_name ('suhaib'/'mohammed'/'hisham')
+- `partners` — the 4 founders (suhaib/mohammed/hisham/husain) with nullable `vesting_start` DATE (all 2026-11-29, the Founders Agreement Effective Date) and nullable `earning_start` DATE (when their profit share starts; Hisham stays null until "Start Hisham earning" is pressed). Ids `partner_<name>`. Migration: `server/db/2026-11-29_founders_agreement.sql`.
+- `partner_withdrawals` — share-based withdrawals (drawn against the partner's accumulated profit share); CHECK on partner_name ('suhaib'/'mohammed'/'hisham'/'husain')
 - `partner_dividends` — bank-funded dividend payouts (the salary mechanism); CHECK on partner_name (same 3)
 - `budgets` — budget categories with name, allocated_amount, description
 - `budget_spending` — spending against budgets (FK to budgets, CASCADE delete)
@@ -138,7 +138,7 @@ Per-project profit uses only cash actually received/paid.
 - **totalRevenue** = contractPayments + projRecurringPaid
 - **totalExpenses** = project `expenses` + projRecurringExpPaid
 - **profit** = totalRevenue − totalExpenses
-- **Per-project founder shares** (only when profit > 0): `suhaibShare` = `mohammedShare` = profit × 0.10. **Informational per-project display ONLY** — actual withdrawable balances do NOT use these (see Partner Compensation).
+- **Per-project founder shares** (only when profit > 0): profit × each earning founder's current rate. **Informational per-project display ONLY** — actual withdrawable balances do NOT use these (see Partner Compensation).
 - **unpaid** = max(0, totalValue − contractPayments). Free projects (`totalValue = 0`) show "Free". Status badge tracks contract only.
 - **isPaid** = unpaid <= 0
 
@@ -147,13 +147,13 @@ Per-project profit uses only cash actually received/paid.
 - Received recurring revenue and paid recurring expenses flow into the cash-basis bank like any other dated income/expense. No flat `active × amount` projection is used in money math (that only appears as informational "Year Potential").
 
 ### Partner Compensation
-1. **10% Share** — earned = `max(0, incomeReceived − expensesPaid) × 0.10` on COMPANY-WIDE cash (so bank spending + budget spending reduce shares — fixed 2026-07-21; 250 in + 250 bank-spent = 0 share). Drawn down via `partner_withdrawals`; Available = earned − withdrawn. **Hisham** earns 10% too, but only on income/spending dated ≥ his `partners.vesting_start` and only once that date is set and ≤ today (`hishamActive`).
+1. **Profit Share** (Founders Agreement, signed 2026-11-29 = `AGREEMENT_DATE`). Company-wide net cash = `incomeReceived − expensesPaid` (bank + budget spending both reduce it). **Before 2026-11-29**: Suhaib and Mohammed earned 10% each (`LEGACY_RATE`), kept as is. **From 2026-11-29**: 30% of net profit (`PROFIT_POOL`) split by shares out of 300,000 (`FOUNDER_SHARES`: Suhaib, Mohammed, Hisham 85,000 = 8.5% each; Husain 45,000 = 4.5%); the other 70% stays in the bank. A founder earns only on net dated ≥ max(AGREEMENT_DATE, their `earning_start`) and only once `earning_start` is set and ≤ today (`splitFor(key)`). Hisham's `earning_start` is set by the **Start Hisham earning** button on the Dashboard Profit Split card (Change/Stop afterwards); until then his 8.5% stays in the bank. Drawn down via `partner_withdrawals`; Available = earned − withdrawn.
 2. **Bank Dividends** — payouts recorded in `partner_dividends`, drawn from the bank (capped by `bankBalance`). The salary mechanism.
-Both reduce the bank when recorded. All partner-facing UI maps over `partnerFin` (built from `PARTNER_META`; Hisham appears once active).
+Both reduce the bank when recorded. Dashboard **Profit Split** card shows all 4 founders (`founderSplit`) and the % the company keeps. Partner Balances maps over `partnerFin` (founders who are earning or have earned).
 
 ### Vesting & Net Worth (pages, display-only — no money math)
-- **Vesting**: 1/3 equity each, 4-year (48 mo) monthly vesting, 1-year cliff = 25% at once, then 1/48/month. Pure functions `monthsSince`/`vestingStatus(startStr)` in App.jsx compute from today's date each render (auto-updates daily). Start date set/changed/cleared per partner on the Vesting page → `partners.vesting_start` (`setPartnerVestingStart`). Setting Hisham's start also activates his 10% profit share.
-- **Net Worth**: company valuation = revenue of last 365 days, annualized if history < 1 year (`rev × 365/daysOfData`, e.g. 3 months → ×4), × 10. Per partner: max = valuation/3, current = max × vestedFraction.
+- **Vesting**: equity = shares / 300,000 (`equityOf`), 4-year (48 mo) monthly vesting, 1-year cliff = 25% at once, then 1/48/month. Pure functions `monthsSince`/`vestingStatus(startStr)` in App.jsx compute from today's date each render (auto-updates daily). Start date set/changed/cleared per partner on the Vesting page → `partners.vesting_start` (`setPartnerVestingStart`). Vesting start does NOT start profit earning (that is `earning_start`).
+- **Net Worth**: company valuation = revenue of last 365 days, annualized if history < 1 year (`rev × 365/daysOfData`, e.g. 3 months → ×4), × 10. Per partner: max = valuation × equityOf(partner), current = max × vestedFraction.
 
 ### Secret Investment (yearly, 25% — after payouts)
 - **netProfitForYear(Y)** = incomeReceived(in Y) − expensesPaid(in Y) — net profit BEFORE paying ourselves (drives the Dashboard Net Profit + margin).

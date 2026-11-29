@@ -219,7 +219,7 @@ CREATE TABLE IF NOT EXISTS "public"."partner_dividends" (
     "date" "date" NOT NULL,
     "note" "text",
     "created_at" timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "partner_dividends_partner_name_check" CHECK (("partner_name" = ANY (ARRAY['suhaib'::"text", 'mohammed'::"text", 'hisham'::"text"])))
+    CONSTRAINT "partner_dividends_partner_name_check" CHECK (("partner_name" = ANY (ARRAY['suhaib'::"text", 'mohammed'::"text", 'hisham'::"text", 'husain'::"text"])))
 );
 
 CREATE TABLE IF NOT EXISTS "public"."partner_withdrawals" (
@@ -229,15 +229,16 @@ CREATE TABLE IF NOT EXISTS "public"."partner_withdrawals" (
     "date" "date" NOT NULL,
     "note" "text",
     "created_at" timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "partner_withdrawals_partner_name_check" CHECK (("partner_name" = ANY (ARRAY['suhaib'::"text", 'mohammed'::"text", 'hisham'::"text"])))
+    CONSTRAINT "partner_withdrawals_partner_name_check" CHECK (("partner_name" = ANY (ARRAY['suhaib'::"text", 'mohammed'::"text", 'hisham'::"text", 'husain'::"text"])))
 );
 
 CREATE TABLE IF NOT EXISTS "public"."partners" (
     "id" "text" NOT NULL,
     "partner_name" "text" NOT NULL,
     "vesting_start" "date",
+    "earning_start" "date",
     "created_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "partners_partner_name_check" CHECK (("partner_name" = ANY (ARRAY['suhaib'::"text", 'mohammed'::"text", 'hisham'::"text"])))
+    CONSTRAINT "partners_partner_name_check" CHECK (("partner_name" = ANY (ARRAY['suhaib'::"text", 'mohammed'::"text", 'hisham'::"text", 'husain'::"text"])))
 );
 
 CREATE TABLE IF NOT EXISTS "public"."payment_schedule" (

@@ -19,6 +19,7 @@ import {
   addPartnerWithdrawal as dbAddPartnerWithdrawal,
   deletePartnerWithdrawal as dbDeletePartnerWithdrawal,
   setPartnerVestingStart as dbSetPartnerVestingStart,
+  setPartnerEarningStart as dbSetPartnerEarningStart,
   addBudget as dbAddBudget,
   updateBudget as dbUpdateBudget,
   deleteBudget as dbDeleteBudget,
@@ -162,7 +163,18 @@ const reminderThresholdDays = (frequency) => (frequency === "monthly" ? 7 : 90);
 // today's date on every render, so it "updates daily" for free.
 const VEST_TOTAL_MONTHS = 48;
 const VEST_CLIFF_MONTHS = 12;
-const EQUITY_PER_PARTNER = 1 / 3;
+// Founders Partnership Agreement, signed 2026-11-29 (the Effective Date).
+// Clause 1: 300,000 shares. Clause 3: 30% of net profit is split by shares, the other 70% stays
+// in the Company. Before the Effective Date Suhaib and Mohammed earned 10% each; that is kept as is.
+const AGREEMENT_DATE = "2026-11-29";
+const TOTAL_SHARES = 300000;
+const PROFIT_POOL = 0.30;
+const LEGACY_RATE = 0.10;
+const LEGACY_PARTNERS = ["suhaib", "mohammed"];
+const FOUNDER_SHARES = { suhaib: 85000, mohammed: 85000, hisham: 85000, husain: 45000 };
+const equityOf = (key) => (FOUNDER_SHARES[key] || 0) / TOTAL_SHARES;
+const profitRateOf = (key) => PROFIT_POOL * equityOf(key);
+const pctLabel = (x) => `${+(x * 100).toFixed(2)}%`;
 
 // Full months completed since startStr (negative = start date is in the future).
 const monthsSince = (startStr) => {
@@ -516,22 +528,28 @@ export default function App() {
 
   const globalProjectProfit = projectStats.reduce((a, p) => a + p.profit, 0);
 
-  // --- Partners: Suhaib / Mohammed / Hisham ---
-  // FIX: the 10% share is earned on COMPANY net cash profit (all income received minus ALL
-  // spending: project, recurring, bank spending, budget spending). Bank/budget spending now
-  // reduces what founders can withdraw: 250 in + 250 bank-spent = 0 share.
-  // Hisham becomes a 10% partner from his official start date (set on the Vesting page);
-  // his share only counts income/spending dated on or after that date.
-  const partnerStartOf = (key) => partners.find((x) => x.partnerName === key)?.vestingStart || null;
-  const hishamStart = partnerStartOf("hisham");
-  const hishamActive = !!hishamStart && hishamStart <= toISODate(new Date());
-  const shareEarned = (since) => {
-    const pred = since ? (d) => typeof d === "string" && d >= since : ALL;
-    return Math.max(0, incomeReceived(pred) - expensesPaid(pred)) * 0.10;
+  // --- Partners: Suhaib / Mohammed / Hisham / Husain (Founders Partnership Agreement) ---
+  // Earned = legacy part + current part, both on COMPANY net cash (income received minus ALL spending).
+  //  legacy:  Suhaib & Mohammed, 10% of net cash dated before AGREEMENT_DATE (frozen, kept as is).
+  //  current: each founder's 30% x shares/300,000 of net cash dated on/after max(AGREEMENT_DATE, earning_start).
+  // A founder earns only once partners.earning_start is set and <= today. Hisham's is left empty until
+  // the partners press "Start earning" (Clause 4); until then his 8.5% simply stays in the bank.
+  const todayISO = toISODate(new Date());
+  const partnerRow = (key) => partners.find((x) => x.partnerName === key) || {};
+  const partnerStartOf = (key) => partnerRow(key).vestingStart || null;
+  const earningStartOf = (key) => partnerRow(key).earningStart || null;
+  const netCash = (pred) => incomeReceived(pred) - expensesPaid(pred);
+  const legacyNet = Math.max(0, netCash((d) => typeof d === "string" && d < AGREEMENT_DATE));
+  const splitNet = Math.max(0, netCash((d) => typeof d === "string" && d >= AGREEMENT_DATE));
+  const splitFor = (key) => {
+    const earningStart = earningStartOf(key);
+    const active = !!earningStart && earningStart <= todayISO;
+    const since = earningStart && earningStart > AGREEMENT_DATE ? earningStart : AGREEMENT_DATE;
+    const rate = profitRateOf(key);
+    const legacy = LEGACY_PARTNERS.includes(key) ? legacyNet * LEGACY_RATE : 0;
+    const current = active ? Math.max(0, netCash((d) => typeof d === "string" && d >= since)) * rate : 0;
+    return { earningStart, active, since, rate, legacy, current, earned: legacy + current };
   };
-  const globalSuhaib = shareEarned(null);
-  const globalMohammed = shareEarned(null);
-  const globalHisham = hishamActive ? shareEarned(hishamStart) : 0;
   const globalContractRevenue = projectStats.reduce((a, p) => a + p.contractPayments, 0);
   // Total revenue = all cash received (contract + all recurring paid).
   const globalRevenue = incomeReceived();
@@ -544,14 +562,9 @@ export default function App() {
       .filter((r) => r.active)
       .reduce((a, r) => a + getYearPotentialCount(r.startDate, r.frequency) * r.amount, 0);
   const sumForPartner = (arr, key) => arr.filter((x) => x.partnerName === key).reduce((a, x) => a + x.amount, 0);
-  const suhaibWithdrawn = sumForPartner(partnerWithdrawals, "suhaib");
-  const mohammedWithdrawn = sumForPartner(partnerWithdrawals, "mohammed");
-  const suhaibAvailable = globalSuhaib - suhaibWithdrawn;
-  const mohammedAvailable = globalMohammed - mohammedWithdrawn;
+  const totalWithdrawn = partnerWithdrawals.reduce((a, w) => a + w.amount, 0);
 
   // Bank-funded dividend payouts (the salary mechanism)
-  const suhaibDividendsTotal = sumForPartner(partnerDividends, "suhaib");
-  const mohammedDividendsTotal = sumForPartner(partnerDividends, "mohammed");
   const totalDividendsPaid = partnerDividends.reduce((a, d) => a + d.amount, 0);
 
   // One row per partner, driving every partner-facing UI (Hisham appears once active).
@@ -559,12 +572,18 @@ export default function App() {
     { key: "suhaib", label: "Suhaib", cardBorder: "border-amber-200/60", iconCls: "bg-amber-100 text-amber-600", dot: "bg-amber-500", tile: "bg-amber-50", statVariant: "partner1" },
     { key: "mohammed", label: "Mohammed", cardBorder: "border-violet-200/60", iconCls: "bg-violet-100 text-violet-600", dot: "bg-violet-500", tile: "bg-violet-50", statVariant: "partner2" },
     { key: "hisham", label: "Hisham", cardBorder: "border-indigo-200/60", iconCls: "bg-indigo-100 text-indigo-600", dot: "bg-indigo-500", tile: "bg-indigo-50", statVariant: "bank" },
+    { key: "husain", label: "Husain", cardBorder: "border-sky-200/60", iconCls: "bg-sky-100 text-sky-600", dot: "bg-sky-500", tile: "bg-sky-50", statVariant: "highlight" },
   ];
   const partnerLabel = (k) => PARTNER_META.find((p) => p.key === k)?.label || k;
-  const partnerFin = PARTNER_META
-    .filter((m) => m.key !== "hisham" || hishamActive)
+  // Every founder with their profit-split status (drives the Profit Split card, incl. not-started ones).
+  const founderSplit = PARTNER_META.map((m) => ({ ...m, shares: FOUNDER_SHARES[m.key], ...splitFor(m.key) }));
+  // Share of net profit that stays in the Company: 70% plus the part of anyone not earning yet.
+  const companyKeepRate = 1 - founderSplit.filter((f) => f.active).reduce((a, f) => a + f.rate, 0);
+  // Partner balances only list founders who earn (or have earned) a share; Hisham appears once started.
+  const partnerFin = founderSplit
+    .filter((m) => m.active || m.earned > 0)
     .map((m) => {
-      const earned = m.key === "hisham" ? globalHisham : m.key === "suhaib" ? globalSuhaib : globalMohammed;
+      const earned = m.earned;
       const withdrawn = sumForPartner(partnerWithdrawals, m.key);
       const dividends = sumForPartner(partnerDividends, m.key);
       const dividendCount = partnerDividends.filter((d) => d.partnerName === m.key).length;
@@ -1148,6 +1167,30 @@ export default function App() {
       setLoading(false);
     }
   };
+
+  // Founders Agreement: start (or stop) a founder's profit-share earning. Only profit dated on or
+  // after the start date counts; before that their part stays in the bank.
+  const setEarningStart = async (partnerName, startDate) => {
+    if (!guardWrite()) return;
+    setLoading(true);
+    try {
+      await dbSetPartnerEarningStart(partnerName, startDate);
+      await refreshData();
+      toast.success(startDate ? `${partnerLabel(partnerName)} earns their profit share from ${formatDate(startDate)}` : `${partnerLabel(partnerName)}'s profit share stopped`);
+      setModal(null);
+      setConfirm(null);
+    } catch (error) {
+      toast.error(`Failed to update earning start: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const startEarningModal = (f) => setModal({
+    title: `Start earning: ${f.label}`,
+    fields: [{ name: "startDate", label: "Earns from (only profit on or after this date counts)", type: "date", default: f.earningStart || todayISO, required: true }],
+    onSubmit: (v) => setEarningStart(f.key, v.startDate),
+  });
+  const stopEarning = (f) => showConfirm("Stop earning", `Clear ${f.label}'s earning start? Their ${pctLabel(f.rate)} goes back to staying in the bank. Nothing already paid out changes.`, "Clear", () => setEarningStart(f.key, null), true);
 
   const clearVestingStart = (partnerName) => {
     showConfirm("Clear Start Date", `Remove ${partnerLabel(partnerName)}'s vesting start date? Vesting resets to "not started".`, "Clear", async () => {
@@ -2038,32 +2081,64 @@ export default function App() {
           <StatCard icon={Percent} label="Margin" value={`${margin.toFixed(1)}%`} variant={margin >= 25 ? "income" : margin >= 0 ? "highlight" : "expense"} sub={`Net ${currency(netBefore)} of ${currency(revenue)}`} />
         </div>
 
-        {partnerFin.some((p) => p.earned > 0) && (
-          <Card>
-            <CardHeader className="pb-4">
-              <CardTitle className="text-base">Founder Shares</CardTitle>
-              <CardDescription>Informational 10% each of company net profit (all income minus ALL spending, incl. bank &amp; budget spending). All money sits in the bank until withdrawn.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className={cn("grid gap-3", partnerFin.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
-                {partnerFin.map((d) => (
-                  <div key={d.key} className={cn("rounded-xl p-4", d.tile)}>
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className={cn("h-2 w-2 rounded-full", d.dot)} />
-                      <span className="text-xs font-semibold text-muted-foreground">{d.label} (10%)</span>
+        <Card>
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base">Profit Split</CardTitle>
+            <CardDescription>
+              Founders Agreement, from {formatDate(AGREEMENT_DATE)}: 30% of company net profit (all income minus ALL spending) is split by shares, the rest stays in the bank.
+              Before that date Suhaib and Mohammed earned 10% each, kept as is.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {founderSplit.map((f) => (
+                <div key={f.key} className={cn("rounded-xl p-4 space-y-2", f.active ? f.tile : "border border-dashed bg-muted/20")}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className={cn("h-2 w-2 rounded-full", f.dot)} />
+                      <span className="text-sm font-semibold">{f.label}</span>
                     </div>
-                    <p className="text-lg font-bold tabular-nums">{currency(d.earned)}</p>
+                    <span className="text-xs font-semibold tabular-nums">{pctLabel(f.rate)} of profit</span>
                   </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
+                  <p className="text-[11px] text-muted-foreground tabular-nums">{f.shares.toLocaleString()} shares · {pctLabel(equityOf(f.key))} equity</p>
+                  {f.active ? (
+                    <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Earning since {formatDate(f.since)}</Badge>
+                  ) : f.earningStart ? (
+                    <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">Starts {formatDate(f.earningStart)}</Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-muted-foreground">Not started: stays in the bank</Badge>
+                  )}
+                  <p className="text-lg font-bold tabular-nums">{currency(f.earned)}</p>
+                  <div className="text-[11px] text-muted-foreground space-y-0.5 tabular-nums">
+                    {f.legacy > 0 && <p>Before {formatDate(AGREEMENT_DATE)} (10%): {currency(f.legacy)}</p>}
+                    {(f.active || f.legacy > 0) && <p>Since {formatDate(f.since)} ({pctLabel(f.rate)}): {currency(f.current)}</p>}
+                  </div>
+                  {f.key === "hisham" && (!f.earningStart ? (
+                    <Button size="sm" className="w-full h-8 text-xs" onClick={() => startEarningModal(f)}>
+                      <Hourglass className="mr-1.5 h-3 w-3" /> Start Hisham earning
+                    </Button>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" className="flex-1 h-7 text-xs" onClick={() => startEarningModal(f)}><Pencil className="mr-1 h-3 w-3" /> Change</Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground hover:text-red-600" onClick={() => stopEarning(f)}>Stop</Button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="rounded-lg border bg-muted/30 p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span><span className="font-semibold">Stays in the company: {pctLabel(companyKeepRate)}</span> of net profit
+                {founderSplit.some((f) => !f.active) && <span className="text-muted-foreground"> (70% + {founderSplit.filter((f) => !f.active).map((f) => `${f.label}'s ${pctLabel(f.rate)}`).join(", ")} until started)</span>}
+              </span>
+              <span className="text-muted-foreground tabular-nums">Net profit since {formatDate(AGREEMENT_DATE)}: {currency(splitNet)}</span>
+            </div>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader className="pb-4">
             <CardTitle className="text-base">Partner Balances</CardTitle>
-            <CardDescription>Each partner has two pots: their 10% share of company net profit, and bank-funded dividend payouts</CardDescription>
+            <CardDescription>Each partner has two pots: their profit share (see Profit Split) and bank-funded dividend payouts</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className={cn("grid gap-4", partnerFin.length > 2 ? "sm:grid-cols-2 xl:grid-cols-3" : "sm:grid-cols-2")}>
@@ -2083,7 +2158,7 @@ export default function App() {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div className="rounded-lg border p-3">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">10% Share</p>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1">Profit Share ({pctLabel(p.rate)})</p>
                         <p className="text-base font-bold tabular-nums">{currency(p.available)}</p>
                         <p className="text-[11px] text-muted-foreground">Earned {currency(p.earned)} · Withdrawn {currency(p.withdrawn)}</p>
                         <Button size="sm" variant="outline" className="mt-2 w-full h-7 text-xs" disabled={p.available <= 0} onClick={() => setModal({
@@ -2420,14 +2495,13 @@ export default function App() {
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="text-base">Founder Shares</CardTitle>
-              <CardDescription>Informational: 10% each of this project's own profit. Actual withdrawable balances use company-wide net profit (see Dashboard).</CardDescription>
+              <CardDescription>Informational: each earning founder's current split (30% by shares) of this project's own profit. Withdrawable balances use company-wide net profit (see Dashboard).</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {[
-                  { label: "Suhaib (10%)", value: p.suhaibShare, icon: Users, bg: "bg-amber-50 text-amber-600" },
-                  { label: "Mohammed (10%)", value: p.mohammedShare, icon: Users, bg: "bg-violet-50 text-violet-600" },
-                ].map((s) => (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {founderSplit.filter((f) => f.active).map((f) => ({
+                  label: `${f.label} (${pctLabel(f.rate)})`, value: p.profit * f.rate, icon: Users, bg: f.iconCls,
+                })).map((s) => (
                   <div key={s.label} className={cn("rounded-xl p-4 text-center", s.bg.split(" ")[0])}>
                     <s.icon className={cn("h-5 w-5 mx-auto mb-2", s.bg.split(" ")[1])} />
                     <p className="text-[11px] font-semibold uppercase tracking-wider opacity-70">{s.label}</p>
@@ -3981,17 +4055,17 @@ export default function App() {
       <div className="animate-fade-in-up space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Vesting</h1>
-          <p className="text-sm text-muted-foreground">Each partner vests 1/3 of the company over 4 years, month by month, with a 1-year cliff: nothing until 12 months, then 25% unlocks at once and the rest vests monthly. Updates daily.</p>
+          <p className="text-sm text-muted-foreground">Each founder vests their shares (Suhaib, Mohammed, Hisham 85,000 each; Husain 45,000 of 300,000) over 4 years, month by month, with a 1-year cliff: nothing until 12 months, then 25% unlocks at once and the rest vests monthly. Updates daily.</p>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {PARTNER_META.map((m) => {
             const start = partnerStartOf(m.key);
             const vs = vestingStatus(start);
             const badge = stateBadge(vs);
             const vestedPct = vs.fraction * 100;
-            const vestedEquityPct = vs.fraction * EQUITY_PER_PARTNER * 100;
-            const inProgressEquityPct = (1 - vs.fraction) * EQUITY_PER_PARTNER * 100;
+            const vestedEquityPct = vs.fraction * equityOf(m.key) * 100;
+            const inProgressEquityPct = (1 - vs.fraction) * equityOf(m.key) * 100;
             return (
               <Card key={m.key} className={cn(m.cardBorder)}>
                 <CardContent className="p-5 space-y-4">
@@ -4002,7 +4076,7 @@ export default function App() {
                       </div>
                       <div>
                         <p className="font-semibold">{m.label}</p>
-                        <p className="text-xs text-muted-foreground">{(EQUITY_PER_PARTNER * 100).toFixed(2)}% equity</p>
+                        <p className="text-xs text-muted-foreground">{(equityOf(m.key) * 100).toFixed(2)}% equity</p>
                       </div>
                     </div>
                     <Badge className={cn(badge.cls)}>{badge.text}</Badge>
@@ -4012,7 +4086,6 @@ export default function App() {
                     <div className="rounded-lg border border-dashed p-4 text-center space-y-2">
                       <p className="text-sm text-muted-foreground">
                         Vesting hasn't started yet.
-                        {m.key === "hisham" && <span className="block mt-1 text-xs">Setting a start date also makes Hisham a 10% profit partner from that date.</span>}
                       </p>
                       <Button size="sm" onClick={() => startModal(m, null)}>
                         <Hourglass className="mr-1.5 h-3.5 w-3.5" /> Start Vesting
@@ -4074,7 +4147,7 @@ export default function App() {
             <p>Months 0-11: cliff period, nothing is vested yet.</p>
             <p>Month 12 (cliff complete): 25% of the partner's equity vests at once.</p>
             <p>Months 13-48: 1/48 of the equity vests each month until fully vested at 4 years.</p>
-            <p>Hisham's start date can be set later; from that date he also starts earning a 10% profit share like the other partners (only on profit made after his start).</p>
+            <p>Per the Founders Agreement, vesting starts on the Effective Date ({formatDate(AGREEMENT_DATE)}) for all four founders. Earning a profit share is separate: Hisham starts only when "Start Hisham earning" is pressed on the Dashboard.</p>
           </CardContent>
         </Card>
       </div>
@@ -4102,7 +4175,6 @@ export default function App() {
     const daysOfData = firstActivity && firstActivity > cutoff ? Math.max(1, -daysUntil(firstActivity) + 1) : 365;
     const annualized = revLast365 * (365 / daysOfData);
     const valuation = annualized * 10;
-    const maxPerPartner = valuation * EQUITY_PER_PARTNER;
 
     return (
       <div className="animate-fade-in-up space-y-6">
@@ -4121,6 +4193,7 @@ export default function App() {
           {PARTNER_META.map((m) => {
             const start = partnerStartOf(m.key);
             const vs = vestingStatus(start);
+            const maxPerPartner = valuation * equityOf(m.key);
             const current = maxPerPartner * vs.fraction;
             return (
               <Card key={m.key} className={cn(m.cardBorder)}>
@@ -4131,7 +4204,7 @@ export default function App() {
                     </div>
                     <div>
                       <p className="font-semibold">{m.label}</p>
-                      <p className="text-xs text-muted-foreground">{(EQUITY_PER_PARTNER * 100).toFixed(2)}% equity · {(vs.fraction * 100).toFixed(1)}% vested</p>
+                      <p className="text-xs text-muted-foreground">{(equityOf(m.key) * 100).toFixed(2)}% equity · {(vs.fraction * 100).toFixed(1)}% vested</p>
                     </div>
                   </div>
                   <div>
@@ -4294,7 +4367,7 @@ export default function App() {
                   </TableRow>
                   <TableRow className="bg-muted/30"><TableCell colSpan={4} className="text-[11px] font-semibold uppercase text-muted-foreground tracking-wider">Distributions & set-asides (out of the bank)</TableCell></TableRow>
                   {[
-                    { cat: "Partner Share Withdrawals", inflow: 0, outflow: suhaibWithdrawn + mohammedWithdrawn },
+                    { cat: "Partner Share Withdrawals", inflow: 0, outflow: totalWithdrawn },
                     { cat: "Partner Bank Dividends", inflow: 0, outflow: totalDividendsPaid },
                     { cat: "Secret Investment Moved", inflow: 0, outflow: secretMovedTotal },
                   ].map((r) => (

@@ -105,9 +105,10 @@ function mockState() {
     ],
     secretInvestmentTransfers: [{ id: "sit1", year: 2025, amount: 320.5, movedDate: "2025-12-31", note: "Year-end 2025", createdAt: "2025-12-31" }],
     partners: [
-      { id: "partner_suhaib", partnerName: "suhaib", vestingStart: d(1, 1), createdAt: d(1, 1) },
-      { id: "partner_mohammed", partnerName: "mohammed", vestingStart: d(1, 1), createdAt: d(1, 1) },
-      { id: "partner_hisham", partnerName: "hisham", vestingStart: null, createdAt: d(1, 1) },
+      { id: "partner_suhaib", partnerName: "suhaib", vestingStart: d(1, 1), earningStart: d(1, 1), createdAt: d(1, 1) },
+      { id: "partner_mohammed", partnerName: "mohammed", vestingStart: d(1, 1), earningStart: d(1, 1), createdAt: d(1, 1) },
+      { id: "partner_hisham", partnerName: "hisham", vestingStart: d(1, 1), earningStart: null, createdAt: d(1, 1) },
+      { id: "partner_husain", partnerName: "husain", vestingStart: d(1, 1), earningStart: d(1, 1), createdAt: d(1, 1) },
     ],
   };
 }
@@ -283,6 +284,7 @@ export async function fetchState() {
         id: p.id,
         partnerName: p.partner_name,
         vestingStart: p.vesting_start,
+        earningStart: p.earning_start,
         createdAt: p.created_at,
       })),
     };
@@ -331,6 +333,11 @@ export async function deleteSecretInvestmentTransfer(id) { await remove("secret_
 // Partner vesting: set/change/clear a partner's vesting start date (upsert on partner_name).
 export async function setPartnerVestingStart(partnerName, startDate) {
   await insert("partners", { id: `partner_${partnerName}`, partner_name: partnerName, vesting_start: startDate || null }, "partner_name");
+}
+
+// Profit-share earning start (Founders Agreement): set/clear when a founder starts earning their 30% split.
+export async function setPartnerEarningStart(partnerName, startDate) {
+  await insert("partners", { id: `partner_${partnerName}`, partner_name: partnerName, earning_start: startDate || null }, "partner_name");
 }
 
 // Partner withdrawal operations
