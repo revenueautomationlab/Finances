@@ -166,6 +166,7 @@ const VEST_CLIFF_MONTHS = 12;
 // Founders Partnership Agreement, signed 2026-11-29 (the Effective Date).
 // Clause 1: 300,000 shares. Clause 3: 30% of net profit is split by shares, the other 70% stays
 // in the Company. Before the Effective Date Suhaib and Mohammed earned 10% each; that is kept as is.
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const AGREEMENT_DATE = "2026-11-29";
 const TOTAL_SHARES = 300000;
 const PROFIT_POOL = 0.30;
@@ -398,6 +399,7 @@ export default function App() {
   const [recurringExpandedId, setRecurringExpandedId] = useState(null);
   // Dashboard period: a year number, or "all" for all-time.
   const [dashPeriod, setDashPeriod] = useState(() => new Date().getFullYear());
+  const [dashMonth, setDashMonth] = useState("all"); // "all" or "01".."12"; only applies when a year is picked
 
   useEffect(() => {
     const loadData = async () => {
@@ -2040,8 +2042,19 @@ export default function App() {
   function DashboardView() {
     const curYear = new Date().getFullYear();
     const isAll = dashPeriod === "all";
-    const periodPred = isAll ? (() => true) : ((d) => inYear(d, dashPeriod));
-    const periodLabel = isAll ? "All time" : String(dashPeriod);
+    const month = isAll ? "all" : dashMonth;
+    const periodPred = isAll ? (() => true) : month === "all" ? ((d) => inYear(d, dashPeriod)) : ((d) => typeof d === "string" && d.startsWith(`${dashPeriod}-${month}`));
+    const periodLabel = isAll ? "All time" : month === "all" ? String(dashPeriod) : `${MONTH_NAMES[+month - 1]} ${dashPeriod}`;
+    const payoutsIn = (pred) => sumBy(partnerWithdrawals, (x) => x.date, pred) + sumBy(partnerDividends, (x) => x.date, pred);
+    // Breakdown rows: the 12 months of the picked year, or one row per year for All time.
+    const years = [...new Set([...allContractPayments.map((x) => x.date), ...recurringRevenuePayments.map((x) => x.periodDate), ...allProjectExpenses.map((x) => x.date), ...bankSpending.map((x) => x.date)]
+      .filter((d) => typeof d === "string").map((d) => +d.slice(0, 4)))].sort();
+    const breakdown = (isAll ? years.map((y) => ({ key: String(y), label: String(y), pred: (d) => inYear(d, y), pick: () => setDashPeriod(y) }))
+      : MONTH_NAMES.map((n, i) => { const mm = String(i + 1).padStart(2, "0"); const pre = `${dashPeriod}-${mm}`;
+        return { key: mm, label: n, pred: (d) => typeof d === "string" && d.startsWith(pre), pick: () => setDashMonth(month === mm ? "all" : mm) }; }))
+      .map((r) => { const rev = incomeReceived(r.pred), out = expensesPaid(r.pred); return { ...r, rev, out, net: rev - out, payouts: payoutsIn(r.pred) }; });
+    const maxBar = Math.max(1, ...breakdown.map((r) => Math.max(r.rev, r.out)));
+    const tot = breakdown.reduce((a, r) => ({ rev: a.rev + r.rev, out: a.out + r.out, net: a.net + r.net, payouts: a.payouts + r.payouts }), { rev: 0, out: 0, net: 0, payouts: 0 });
 
     // Cash actually received / paid in the selected period (contract + recurring folded in).
     const revenue = incomeReceived(periodPred);
@@ -2059,12 +2072,16 @@ export default function App() {
             <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
             <p className="text-sm text-muted-foreground">{isAll ? "All-time overview" : `${periodLabel} overview`}</p>
           </div>
-          {/* Period selector — step through years or show all-time */}
-          <div className="flex items-center gap-1.5">
+          {/* Period selector: step through years, pick a month, or show all-time */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <select aria-label="Month" value={month} disabled={isAll} onChange={(e) => setDashMonth(e.target.value)} className="h-8 rounded-md border bg-card px-2 text-sm disabled:opacity-50">
+              <option value="all">All months</option>
+              {MONTH_NAMES.map((n, i) => <option key={n} value={String(i + 1).padStart(2, "0")}>{n}</option>)}
+            </select>
             <Button variant="outline" size="icon" className="h-8 w-8" disabled={isAll} onClick={() => setDashPeriod((y) => (y === "all" ? curYear : y - 1))} title="Previous year">
               <ArrowLeft className="h-4 w-4" />
             </Button>
-            <span className="min-w-[84px] text-center text-sm font-bold tabular-nums">{periodLabel}</span>
+            <span className="min-w-[56px] text-center text-sm font-bold tabular-nums">{isAll ? "All time" : dashPeriod}</span>
             <Button variant="outline" size="icon" className="h-8 w-8" disabled={isAll || dashPeriod >= curYear + 1} onClick={() => setDashPeriod((y) => (y === "all" ? curYear : y + 1))} title="Next year">
               <ArrowLeft className="h-4 w-4 rotate-180" />
             </Button>
@@ -2080,6 +2097,54 @@ export default function App() {
           <StatCard icon={TrendingUp} label="Net Profit" value={currency(netBefore)} variant={netBefore >= 0 ? "income" : "expense"} sub="Before we pay ourselves" />
           <StatCard icon={Percent} label="Margin" value={`${margin.toFixed(1)}%`} variant={margin >= 25 ? "income" : margin >= 0 ? "highlight" : "expense"} sub={`Net ${currency(netBefore)} of ${currency(revenue)}`} />
         </div>
+
+        <Card>
+          <CardHeader className="pb-4">
+            <CardTitle className="text-base">{isAll ? "Yearly Breakdown" : `Monthly Breakdown: ${dashPeriod}`}</CardTitle>
+            <CardDescription>Cash actually received and paid out. {isAll ? "Click a year to open it." : "Click a month to filter the cards above (click again for the full year)."}</CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm tabular-nums">
+              <thead><tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
+                <th className="py-2 pr-3 font-semibold">{isAll ? "Year" : "Month"}</th>
+                <th className="py-2 pr-3 font-semibold text-right">Revenue</th>
+                <th className="py-2 pr-3 font-semibold text-right">Outgoing</th>
+                <th className="py-2 pr-3 font-semibold text-right">Net profit</th>
+                <th className="py-2 pr-3 font-semibold text-right">Margin</th>
+                <th className="py-2 pr-3 font-semibold text-right">Paid to founders</th>
+                <th className="py-2 font-semibold hidden md:table-cell w-[22%]">In vs out</th>
+              </tr></thead>
+              <tbody>
+                {breakdown.map((r) => {
+                  const on = !isAll && month === r.key; const empty = !r.rev && !r.out && !r.payouts;
+                  return (
+                    <tr key={r.key} onClick={r.pick} className={cn("border-b cursor-pointer hover:bg-muted/40", on && "bg-primary/5 font-semibold", empty && "text-muted-foreground")}>
+                      <td className="py-2 pr-3">{r.label}</td>
+                      <td className="py-2 pr-3 text-right text-emerald-700">{currency(r.rev)}</td>
+                      <td className="py-2 pr-3 text-right text-red-600">{currency(r.out)}</td>
+                      <td className={cn("py-2 pr-3 text-right font-semibold", r.net < 0 ? "text-red-600" : "text-emerald-700")}>{currency(r.net)}</td>
+                      <td className="py-2 pr-3 text-right">{r.rev > 0 ? `${((r.net / r.rev) * 100).toFixed(1)}%` : "-"}</td>
+                      <td className="py-2 pr-3 text-right">{currency(r.payouts)}</td>
+                      <td className="py-2 hidden md:table-cell"><div className="space-y-1">
+                        <div className="h-1.5 rounded-full bg-emerald-500" style={{ width: `${(r.rev / maxBar) * 100}%` }} />
+                        <div className="h-1.5 rounded-full bg-red-400" style={{ width: `${(r.out / maxBar) * 100}%` }} />
+                      </div></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot><tr className="font-bold">
+                <td className="py-2 pr-3">Total</td>
+                <td className="py-2 pr-3 text-right text-emerald-700">{currency(tot.rev)}</td>
+                <td className="py-2 pr-3 text-right text-red-600">{currency(tot.out)}</td>
+                <td className={cn("py-2 pr-3 text-right", tot.net < 0 ? "text-red-600" : "text-emerald-700")}>{currency(tot.net)}</td>
+                <td className="py-2 pr-3 text-right">{tot.rev > 0 ? `${((tot.net / tot.rev) * 100).toFixed(1)}%` : "-"}</td>
+                <td className="py-2 pr-3 text-right">{currency(tot.payouts)}</td>
+                <td className="hidden md:table-cell" />
+              </tr></tfoot>
+            </table>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader className="pb-4">
@@ -4253,14 +4318,10 @@ export default function App() {
     const monthlyExpenses = monthlyProjectExpenses.reduce((a, e) => a + e.amount, 0);
     const monthlyBankSpent = bankSpending.filter((s) => filterByMonth(s.date)).reduce((a, s) => a + s.amount, 0);
     const monthlySecretSpent = secretInvestmentSpending.filter((s) => filterByMonth(s.date)).reduce((a, s) => a + s.amount, 0);
-    const monthlySuhaibWithdrawn = partnerWithdrawals.filter((w) => w.partnerName === "suhaib" && filterByMonth(w.date)).reduce((a, w) => a + w.amount, 0);
-    const monthlyMohammedWithdrawn = partnerWithdrawals.filter((w) => w.partnerName === "mohammed" && filterByMonth(w.date)).reduce((a, w) => a + w.amount, 0);
-    const monthlySuhaibDividend = partnerDividends.filter((d) => d.partnerName === "suhaib" && filterByMonth(d.date)).reduce((a, d) => a + d.amount, 0);
-    const monthlyMohammedDividend = partnerDividends.filter((d) => d.partnerName === "mohammed" && filterByMonth(d.date)).reduce((a, d) => a + d.amount, 0);
     const monthlyBudgetSpent = budgetStats.flatMap((b) => (b.spending || []).filter((s) => filterByMonth(s.date))).reduce((a, s) => a + s.amount, 0);
     const monthlyProfit = monthlyRevenue - monthlyExpenses;
     const monthlyOperatingOutflow = monthlyExpenses + monthlyBankSpent + monthlySecretSpent + monthlyBudgetSpent;
-    const monthlyDistributions = monthlySuhaibWithdrawn + monthlyMohammedWithdrawn + monthlySuhaibDividend + monthlyMohammedDividend;
+    const monthlyDistributions = sumBy(partnerWithdrawals, (x) => x.date, filterByMonth) + sumBy(partnerDividends, (x) => x.date, filterByMonth);
 
     return (
       <div className="animate-fade-in-up space-y-6">
