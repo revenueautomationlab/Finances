@@ -26,7 +26,7 @@ export default function AuthCallbackPage() {
     }
   }, [user, loading, error, navigate]);
 
-  // Timeout fallback — if loading never resolves, redirect to login
+  // Timeout fallback: if loading never resolves, redirect to login
   useEffect(() => {
     const timeout = setTimeout(() => {
       if (loading) {

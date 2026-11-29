@@ -222,7 +222,7 @@ const formatExpiryDistance = (days) => {
   return `${months}mo`;
 };
 
-// --- Payment tracking helpers (a todo/reminder layer — never touches bank/profit/margin calcs) ---
+// --- Payment tracking helpers (a todo/reminder layer: never touches bank/profit/margin calcs) ---
 const PAYMENT_CATEGORIES = [
   { id: "domain", name: "Domain" },
   { id: "cr", name: "CR / License" },
@@ -278,7 +278,7 @@ const generatePaymentOccurrences = (startDate, frequency, endDate, horizonDays =
 };
 
 // Next unpaid occurrence + overdue/paid counts, given a Set of paid period dates for this item.
-// "Next due" anchors on the CURRENT cycle (latest occurrence on/before today) and future cycles —
+// "Next due" anchors on the CURRENT cycle (latest occurrence on/before today) and future cycles -
 // older unpaid cycles stay visible in the history panel but don't nag as overdue.
 const paymentItemStatus = (item, paidPeriods) => {
   const occurrences = generatePaymentOccurrences(item.startDate, item.frequency, item.endDate);
@@ -425,9 +425,9 @@ export default function App() {
     }
   }, []);
 
-  // Readers (role !== full/admin) can't mutate — RLS enforces this server-side; this is the clean UX guard.
+  // Readers (role !== full/admin) can't mutate: RLS enforces this server-side; this is the clean UX guard.
   const guardWrite = () => {
-    if (!canWrite) { toast.error("Read-only access — ask an admin for edit rights."); return false; }
+    if (!canWrite) { toast.error("Read-only access: ask an admin for edit rights."); return false; }
     return true;
   };
 
@@ -438,7 +438,7 @@ export default function App() {
   const { projects, bankSpending, secretInvestmentSpending, partnerWithdrawals, partnerDividends, budgets, recurringRevenue, recurringExpenses, recurringRevenuePayments, recurringExpensePayments, domains, paymentSchedule, paymentSchedulePayments, secretInvestmentTransfers, partners } = state;
 
   // --- Computed Values (cash-basis) ---
-  // The bank holds ALL our real money — no profit-split pots. Every figure counts only once
+  // The bank holds ALL our real money: no profit-split pots. Every figure counts only once
   // money is actually received/paid (dated records). Secret investment is a year-end event:
   // 25% of a year's net profit, physically moved out and marked (secretInvestmentTransfers).
   // The 10% founder shares (Suhaib/Mohammed) are still shown, derived from project profit.
@@ -459,14 +459,14 @@ export default function App() {
 
       const totalPaid = contractPayments + projRecurringPaid;
       const totalRevenue = totalPaid;
-      const totalPotential = p.totalValue; // contract-only — "paid" status is contract-based
+      const totalPotential = p.totalValue; // contract-only: "paid" status is contract-based
       const totalExp = projectExpenses + projRecurringExpPaid;
       const profit = totalRevenue - totalExp;
-      // "Paid" status reflects the contract only — recurring is extra/ongoing
+      // "Paid" status reflects the contract only: recurring is extra/ongoing
       const unpaid = Math.max(0, p.totalValue - contractPayments);
       const isPaid = unpaid <= 0;
 
-      // Founder 10% shares — informational display, based on project profit.
+      // Founder 10% shares: informational display, based on project profit.
       const suhaibShare = profit > 0 ? profit * 0.10 : 0;
       const mohammedShare = profit > 0 ? profit * 0.10 : 0;
       return {
@@ -501,7 +501,7 @@ export default function App() {
     + sumBy(bankSpending, (x) => x.date, pred)
     + sumBy(allBudgetSpending, (x) => x.date, pred);
 
-  // Owner distributions — leave the bank but aren't operating costs.
+  // Owner distributions: leave the bank but aren't operating costs.
   const distributions = (pred = ALL) =>
     sumBy(partnerWithdrawals, (x) => x.date, pred)
     + sumBy(partnerDividends, (x) => x.date, pred);
@@ -514,11 +514,11 @@ export default function App() {
   };
   // Net profit BEFORE we pay ourselves (revenue − operating expenses). Drives the Dashboard + margin.
   const netProfitForYear = (y) => incomeReceived((d) => inYear(d, y)) - expensesPaid((d) => inYear(d, y));
-  // Final net AFTER partner payouts (withdrawals + dividends) — the basis for the 25% secret investment.
+  // Final net AFTER partner payouts (withdrawals + dividends): the basis for the 25% secret investment.
   const finalNetForYear = (y) => netProfitForYear(y) - distributions((d) => inYear(d, y));
   const secretDueForYear = (y) => Math.max(0, finalNetForYear(y)) * 0.25;
 
-  // THE BANK — all our real money, cumulative: received − paid − owner payouts − secret moved out.
+  // THE BANK: all our real money, cumulative: received − paid − owner payouts − secret moved out.
   const bankBalance = incomeReceived() - expensesPaid() - distributions() - secretMovedTotal;
 
   // Recurring revenue received (tagged & general), from dated payment records.
@@ -583,14 +583,14 @@ export default function App() {
   const companyKeepRate = 1 - founderSplit.filter((f) => f.active).reduce((a, f) => a + f.rate, 0);
   // Partner balances only list founders who earn (or have earned) a share; Hisham appears once started.
   const partnerFin = founderSplit
-    .filter((m) => m.active || m.earned > 0)
     .map((m) => {
       const earned = m.earned;
       const withdrawn = sumForPartner(partnerWithdrawals, m.key);
       const dividends = sumForPartner(partnerDividends, m.key);
       const dividendCount = partnerDividends.filter((d) => d.partnerName === m.key).length;
       return { ...m, earned, withdrawn, dividends, dividendCount, available: earned - withdrawn };
-    });
+    })
+    .filter((m) => m.active || m.earned > 0 || m.withdrawn > 0 || m.dividends > 0);
 
   const budgetStats = budgets.map((b) => {
     const spent = (b.spending || []).reduce((a, s) => a + s.amount, 0);
@@ -599,12 +599,12 @@ export default function App() {
   const totalBudgetAllocated = budgetStats.reduce((a, b) => a + b.allocatedAmount, 0);
   const totalBudgetSpent = budgetStats.reduce((a, b) => a + b.spent, 0);
 
-  // Owner distributions — money paid to ourselves (leaves the bank; not an operating cost).
+  // Owner distributions: money paid to ourselves (leaves the bank; not an operating cost).
   const totalDistributions = distributions();
 
   // All operating cash out (excludes owner distributions).
   const operatingOutflow = expensesPaid();
-  // Operating net & margin — cash the business made before paying ourselves.
+  // Operating net & margin: cash the business made before paying ourselves.
   const operatingNet = globalRevenue - operatingOutflow;
   const globalMargin = globalRevenue > 0 ? (operatingNet / globalRevenue) * 100 : 0;
 
@@ -616,7 +616,7 @@ export default function App() {
   const expiryAlerts = useMemo(() => {
     const alerts = [];
 
-    // Domain expiries — yearly cadence threshold (90d). Suppressed if a domain with same name
+    // Domain expiries: yearly cadence threshold (90d). Suppressed if a domain with same name
     // and a later expiry_date exists (renewal added as a new row), or if the same row's expiry was bumped.
     domains.forEach((d) => {
       const days = daysUntil(d.expiryDate);
@@ -636,7 +636,7 @@ export default function App() {
       });
     });
 
-    // Recurring revenue with end_date — threshold by frequency
+    // Recurring revenue with end_date: threshold by frequency
     recurringRevenue.forEach((r) => {
       if (!r.active || !r.endDate) return;
       const days = daysUntil(r.endDate);
@@ -667,7 +667,7 @@ export default function App() {
     return alerts.sort((a, b) => a.days - b.days);
   }, [domains, recurringRevenue, projects]);
 
-  // --- Payment tracking (todo layer — intentionally NOT part of any bank/profit/margin computation) ---
+  // --- Payment tracking (todo layer: intentionally NOT part of any bank/profit/margin computation) ---
   const paidPeriodsByScheduleItem = useMemo(() => {
     const map = {};
     paymentSchedulePayments.forEach((pp) => {
@@ -1192,7 +1192,7 @@ export default function App() {
     fields: [{ name: "startDate", label: "Earns from (only profit on or after this date counts)", type: "date", default: f.earningStart || todayISO, required: true }],
     onSubmit: (v) => setEarningStart(f.key, v.startDate),
   });
-  const stopEarning = (f) => showConfirm("Stop earning", `Clear ${f.label}'s earning start? Their ${pctLabel(f.rate)} goes back to staying in the bank. Nothing already paid out changes.`, "Clear", () => setEarningStart(f.key, null), true);
+  const stopEarning = (f) => showConfirm("Undo earning start", `Clear ${f.label}'s earning start? Nothing is earned yet, so their ${pctLabel(f.rate)} simply stays in the bank.`, "Clear", () => setEarningStart(f.key, null), true);
 
   const clearVestingStart = (partnerName) => {
     showConfirm("Clear Start Date", `Remove ${partnerLabel(partnerName)}'s vesting start date? Vesting resets to "not started".`, "Clear", async () => {
@@ -1384,7 +1384,7 @@ export default function App() {
   };
 
   // Edit the going-forward expected amount for a tracking item (affects only unpaid/future
-  // occurrences — already-paid occurrences keep their own frozen amount).
+  // occurrences: already-paid occurrences keep their own frozen amount).
   const setPaymentItemAmount = async (id, amount) => {
     if (!guardWrite()) return;
     setLoading(true);
@@ -1763,7 +1763,7 @@ export default function App() {
       title: "Onboard User",
       fields: [
         { name: "email", label: "Google email (must be @gmail.com)", placeholder: "person@gmail.com", required: true },
-        { name: "role", label: "Role", type: "select", options: [{ id: "reader", name: "Reader — view only" }, { id: "full", name: "Full — edit & delete" }, { id: "admin", name: "Admin — full + manage users" }], default: "reader", required: true },
+        { name: "role", label: "Role", type: "select", options: [{ id: "reader", name: "Reader: view only" }, { id: "full", name: "Full: edit & delete" }, { id: "admin", name: "Admin: full + manage users" }], default: "reader", required: true },
       ],
       onSubmit: async (v) => {
         const email = (v.email || "").toLowerCase().trim();
@@ -1774,7 +1774,7 @@ export default function App() {
           setModal(null);
           try {
             await dbInviteUser(email, v.role);
-            toast.success(`${email} onboarded as ${v.role} — invite email sent`);
+            toast.success(`${email} onboarded as ${v.role}: invite email sent`);
           } catch (mailErr) {
             toast.success(`${email} onboarded as ${v.role}`);
             toast.error(`Invite email failed: ${mailErr.message}`);
@@ -1815,7 +1815,7 @@ export default function App() {
           <CardContent className="p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold">Email quota — Resend</p>
+                <p className="text-sm font-semibold">Email quota: Resend</p>
                 <p className="text-xs text-muted-foreground">{usage?.updatedAt ? `As of ${new Date(usage.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Updates whenever an email is sent"}</p>
               </div>
               <Button size="sm" variant="outline" onClick={() => loadUsage(true)} disabled={usageBusy}>{usageBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-1.5 h-4 w-4" />} Refresh</Button>
@@ -1828,7 +1828,7 @@ export default function App() {
                   <div key={q.label} className="rounded-lg border p-3">
                     <div className="flex items-baseline justify-between">
                       <span className="text-xs font-medium text-muted-foreground">{q.label}</span>
-                      <span className="text-sm font-semibold tabular-nums">{q.used != null ? `${q.used} / ${q.limit}` : `— / ${q.limit ?? "?"}`}</span>
+                      <span className="text-sm font-semibold tabular-nums">{q.used != null ? `${q.used} / ${q.limit}` : `- / ${q.limit ?? "?"}`}</span>
                     </div>
                     <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
                       <div className={cn("h-full rounded-full", danger ? "bg-red-500" : warn ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${pct}%` }} />
@@ -1866,7 +1866,7 @@ export default function App() {
                         <TableCell className="font-medium flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5 text-primary" />{user?.email}</TableCell>
                         <TableCell><Badge className="bg-primary/10 text-primary hover:bg-primary/10">admin</Badge></TableCell>
                         <TableCell><Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">active</Badge></TableCell>
-                        <TableCell className="text-muted-foreground">—</TableCell>
+                        <TableCell className="text-muted-foreground">-</TableCell>
                         <TableCell className="text-xs text-muted-foreground">owner</TableCell>
                       </TableRow>
                       {users.map((u) => (
@@ -1885,7 +1885,7 @@ export default function App() {
                           <TableCell>
                             <Badge className={cn("hover:opacity-100", u.status === "active" ? "bg-emerald-100 text-emerald-700" : "bg-muted text-muted-foreground")}>{u.status}</Badge>
                           </TableCell>
-                          <TableCell className="text-muted-foreground text-xs tabular-nums">{u.createdAt ? formatDate(u.createdAt.slice(0, 10)) : "—"}</TableCell>
+                          <TableCell className="text-muted-foreground text-xs tabular-nums">{u.createdAt ? formatDate(u.createdAt.slice(0, 10)) : "-"}</TableCell>
                           <TableCell>
                             <div className="flex gap-1">
                               <Button variant="ghost" size="sm" className="h-8" onClick={() => setUserStatus(u.email, u.status === "active" ? "disabled" : "active")}>{u.status === "active" ? "Disable" : "Enable"}</Button>
@@ -1928,8 +1928,8 @@ export default function App() {
                         return (
                           <React.Fragment key={e.id}>
                             <TableRow className={cn(e.revertedAt && "opacity-50")}>
-                              <TableCell className="text-xs tabular-nums whitespace-nowrap">{e.changedAt ? new Date(e.changedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</TableCell>
-                              <TableCell className="text-xs truncate max-w-[140px]">{e.actorEmail || "—"}</TableCell>
+                              <TableCell className="text-xs tabular-nums whitespace-nowrap">{e.changedAt ? new Date(e.changedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "-"}</TableCell>
+                              <TableCell className="text-xs truncate max-w-[140px]">{e.actorEmail || "-"}</TableCell>
                               <TableCell><Badge className={cn("text-[10px]", actionBadge(e.action))}>{e.action}</Badge></TableCell>
                               <TableCell className="text-xs">{e.tableName}</TableCell>
                               <TableCell className="text-xs text-muted-foreground">
@@ -1973,7 +1973,7 @@ export default function App() {
                     <History className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1 text-sm">
-                    <p className="font-medium">Automatic backup — daily at 08:00 (Asia/Bahrain), last 30 kept</p>
+                    <p className="font-medium">Automatic backup: daily at 08:00 (Asia/Bahrain), last 30 kept</p>
                     {snapshots.length ? (
                       <p className="text-xs text-muted-foreground">
                         Latest: <b>{new Date(snapshots[0].createdAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b>
@@ -1981,13 +1981,13 @@ export default function App() {
                         {" · "}{snapTotal(snapshots[0].rowCounts)} rows · {snapshots.length} total
                       </p>
                     ) : (
-                      <p className="text-xs text-muted-foreground">No backup yet — the first runs at 8am, or click “Back up now”.</p>
+                      <p className="text-xs text-muted-foreground">No backup yet: the first runs at 8am, or click “Back up now”.</p>
                     )}
                   </div>
                 </div>
                 <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>For everyday mistakes, prefer the <b>Audit Log</b> (revert a change / restore a deleted row while keeping later data). A full <b>Restore</b> below replaces all current data with the snapshot — a safety backup is taken automatically first, and it needs a code emailed to {user?.email}.</span>
+                  <span>For everyday mistakes, prefer the <b>Audit Log</b> (revert a change / restore a deleted row while keeping later data). A full <b>Restore</b> below replaces all current data with the snapshot: a safety backup is taken automatically first, and it needs a code emailed to {user?.email}.</span>
                 </div>
                 {snapshots.length === 0 ? (
                   <EmptyState icon={History} title="No backups yet" description='Click "Back up now", or wait for the automatic daily snapshot.' />
@@ -2000,7 +2000,7 @@ export default function App() {
                           <React.Fragment key={s.id}>
                             <TableRow>
                               <TableCell className="text-xs tabular-nums whitespace-nowrap">{new Date(s.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</TableCell>
-                              <TableCell className="text-xs text-muted-foreground truncate max-w-[160px]">{s.createdBy || "—"}</TableCell>
+                              <TableCell className="text-xs text-muted-foreground truncate max-w-[160px]">{s.createdBy || "-"}</TableCell>
                               <TableCell className="text-xs tabular-nums">{snapTotal(s.rowCounts)}</TableCell>
                               <TableCell>
                                 <div className="flex gap-1 justify-end">
@@ -2047,9 +2047,10 @@ export default function App() {
     const periodLabel = isAll ? "All time" : month === "all" ? String(dashPeriod) : `${MONTH_NAMES[+month - 1]} ${dashPeriod}`;
     const payoutsIn = (pred) => sumBy(partnerWithdrawals, (x) => x.date, pred) + sumBy(partnerDividends, (x) => x.date, pred);
     // Breakdown rows: the 12 months of the picked year, or one row per year for All time.
-    const years = [...new Set([...allContractPayments.map((x) => x.date), ...recurringRevenuePayments.map((x) => x.periodDate), ...allProjectExpenses.map((x) => x.date), ...bankSpending.map((x) => x.date)]
+    const years = [...new Set([...allContractPayments.map((x) => x.date), ...recurringRevenuePayments.map((x) => x.periodDate), ...allProjectExpenses.map((x) => x.date), ...recurringExpensePayments.map((x) => x.periodDate),
+      ...bankSpending.map((x) => x.date), ...allBudgetSpending.map((x) => x.date), ...partnerWithdrawals.map((x) => x.date), ...partnerDividends.map((x) => x.date)]
       .filter((d) => typeof d === "string").map((d) => +d.slice(0, 4)))].sort();
-    const breakdown = (isAll ? years.map((y) => ({ key: String(y), label: String(y), pred: (d) => inYear(d, y), pick: () => setDashPeriod(y) }))
+    const breakdown = (isAll ? years.map((y) => ({ key: String(y), label: String(y), pred: (d) => inYear(d, y), pick: () => { setDashPeriod(y); setDashMonth("all"); } }))
       : MONTH_NAMES.map((n, i) => { const mm = String(i + 1).padStart(2, "0"); const pre = `${dashPeriod}-${mm}`;
         return { key: mm, label: n, pred: (d) => typeof d === "string" && d.startsWith(pre), pick: () => setDashMonth(month === mm ? "all" : mm) }; }))
       .map((r) => { const rev = incomeReceived(r.pred), out = expensesPaid(r.pred); return { ...r, rev, out, net: rev - out, payouts: payoutsIn(r.pred) }; });
@@ -2085,7 +2086,7 @@ export default function App() {
             <Button variant="outline" size="icon" className="h-8 w-8" disabled={isAll || dashPeriod >= curYear + 1} onClick={() => setDashPeriod((y) => (y === "all" ? curYear : y + 1))} title="Next year">
               <ArrowLeft className="h-4 w-4 rotate-180" />
             </Button>
-            <Button variant={isAll ? "default" : "outline"} size="sm" className="ml-1 h-8" onClick={() => setDashPeriod(isAll ? curYear : "all")}>All time</Button>
+            <Button variant={isAll ? "default" : "outline"} size="sm" className="ml-1 h-8" onClick={() => { setDashPeriod(isAll ? curYear : "all"); setDashMonth("all"); }}>All time</Button>
           </div>
         </div>
 
@@ -2185,7 +2186,7 @@ export default function App() {
                   ) : (
                     <div className="flex gap-2">
                       <Button size="sm" variant="outline" className="flex-1 h-7 text-xs" onClick={() => startEarningModal(f)}><Pencil className="mr-1 h-3 w-3" /> Change</Button>
-                      <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground hover:text-red-600" onClick={() => stopEarning(f)}>Stop</Button>
+                      {!(f.earned > 0) && <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground hover:text-red-600" onClick={() => stopEarning(f)}>Undo</Button>}
                     </div>
                   ))}
                 </div>
@@ -2206,7 +2207,7 @@ export default function App() {
             <CardDescription>Each partner has two pots: their profit share (see Profit Split) and bank-funded dividend payouts</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className={cn("grid gap-4", partnerFin.length > 2 ? "sm:grid-cols-2 xl:grid-cols-3" : "sm:grid-cols-2")}>
+            <div className={cn("grid gap-4", partnerFin.length > 3 ? "sm:grid-cols-2 xl:grid-cols-4" : partnerFin.length > 3 ? "sm:grid-cols-2 xl:grid-cols-4" : partnerFin.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
               {partnerFin.map((p) => (
                 <Card key={p.key} className={cn(p.cardBorder)}>
                   <CardContent className="p-5 space-y-4">
@@ -2227,7 +2228,7 @@ export default function App() {
                         <p className="text-base font-bold tabular-nums">{currency(p.available)}</p>
                         <p className="text-[11px] text-muted-foreground">Earned {currency(p.earned)} · Withdrawn {currency(p.withdrawn)}</p>
                         <Button size="sm" variant="outline" className="mt-2 w-full h-7 text-xs" disabled={p.available <= 0} onClick={() => setModal({
-                          title: `Withdraw Share — ${p.label}`,
+                          title: `Withdraw Share: ${p.label}`,
                           fields: [
                             { name: "amount", label: "Amount (BHD)", type: "number", placeholder: "0.000", required: true },
                             { name: "date", label: "Date", type: "date", default: new Date().toISOString().split("T")[0], required: true },
@@ -2243,7 +2244,7 @@ export default function App() {
                         <p className="text-base font-bold tabular-nums text-emerald-700">{currency(p.dividends)}</p>
                         <p className="text-[11px] text-muted-foreground">Paid from the bank</p>
                         <Button size="sm" className="mt-2 w-full h-7 text-xs bg-emerald-600 hover:bg-emerald-700" disabled={bankBalance <= 0} onClick={() => setModal({
-                          title: `Pay Dividend — ${p.label}`,
+                          title: `Pay Dividend: ${p.label}`,
                           fields: [
                             { name: "amount", label: "Amount (BHD)", type: "number", placeholder: "0.000", required: true },
                             { name: "date", label: "Date", type: "date", default: new Date().toISOString().split("T")[0], required: true },
@@ -2885,7 +2886,7 @@ export default function App() {
   function BankView() {
     return (
       <div className="animate-fade-in-up space-y-6">
-        <div><h1 className="text-2xl font-bold tracking-tight">Bank</h1><p className="text-sm text-muted-foreground">All our money — every dinar received, minus everything spent, paid to partners, and moved to secret investment.</p></div>
+        <div><h1 className="text-2xl font-bold tracking-tight">Bank</h1><p className="text-sm text-muted-foreground">All our money: every dinar received, minus everything spent, paid to partners, and moved to secret investment.</p></div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard icon={Landmark} label="Total in Bank" value={currency(bankBalance)} variant="highlight" sub="Real cash on hand" />
@@ -2929,7 +2930,7 @@ export default function App() {
               <div className="flex gap-2 flex-wrap">
                 {partnerFin.map((p) => (
                   <Button key={p.key} size="sm" variant="outline" disabled={bankBalance <= 0} onClick={() => setModal({
-                    title: `Pay Dividend — ${p.label}`,
+                    title: `Pay Dividend: ${p.label}`,
                     fields: [
                       { name: "amount", label: "Amount (BHD)", type: "number", placeholder: "0.000", required: true },
                       { name: "date", label: "Date", type: "date", default: new Date().toISOString().split("T")[0], required: true },
@@ -2944,7 +2945,7 @@ export default function App() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className={cn("grid gap-3 mb-4", partnerFin.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+            <div className={cn("grid gap-3 mb-4", partnerFin.length > 3 ? "sm:grid-cols-2 xl:grid-cols-4" : partnerFin.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
               {partnerFin.map((p) => (
                 <div key={p.key} className="rounded-lg border p-3"><p className="text-[11px] uppercase font-semibold text-muted-foreground">{p.label} total dividends</p><p className="text-base font-bold tabular-nums">{currency(p.dividends)}</p><p className="text-xs text-muted-foreground">{p.dividendCount} payment{p.dividendCount !== 1 ? "s" : ""}</p></div>
               ))}
@@ -3107,7 +3108,7 @@ export default function App() {
                       <div><p className="text-[11px] font-semibold text-muted-foreground uppercase">Spent</p><p className="text-sm font-bold tabular-nums text-red-600">{currency(b.spent)}</p></div>
                       <div><p className="text-[11px] font-semibold text-muted-foreground uppercase">Left</p><p className={cn("text-sm font-bold tabular-nums", b.remaining >= 0 ? "text-emerald-600" : "text-red-600")}>{currency(b.remaining)}</p></div>
                     </div>
-                    <Button size="sm" className="w-full" onClick={() => setModal({ title: "Add Spending — " + b.name, fields: [{ name: "amount", label: "Amount (BHD)", type: "number", placeholder: "0.000", required: true }, { name: "date", label: "Date", type: "date", default: new Date().toISOString().split("T")[0], required: true }, { name: "description", label: "Description", placeholder: "What was this for?", required: true }], onSubmit: (v) => addBudgetSpending(b.id, parseFloat(v.amount), v.date, v.description) })}>
+                    <Button size="sm" className="w-full" onClick={() => setModal({ title: "Add Spending: " + b.name, fields: [{ name: "amount", label: "Amount (BHD)", type: "number", placeholder: "0.000", required: true }, { name: "date", label: "Date", type: "date", default: new Date().toISOString().split("T")[0], required: true }, { name: "description", label: "Description", placeholder: "What was this for?", required: true }], onSubmit: (v) => addBudgetSpending(b.id, parseFloat(v.amount), v.date, v.description) })}>
                       <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Spending
                     </Button>
                     {(b.spending || []).length > 0 && (
@@ -3147,7 +3148,7 @@ export default function App() {
     const activeExp = recurringExpenses.filter((r) => r.active);
 
     // Revenue counts only what we're actually collecting.
-    // - General (untagged) active items: flow direct to bank, no payment tracking — count if active.
+    // - General (untagged) active items: flow direct to bank, no payment tracking: count if active.
     // - Project-linked items: only count if at least one period has been paid (validated as flowing).
     const validatedRev = activeRev.filter((r) => {
       if (!r.projectId) return true;
@@ -3227,7 +3228,7 @@ export default function App() {
                       { name: "projectId", label: "Project (optional)", type: "select", options: projects, placeholder: "General (no project)", default: "" },
                       { name: "startDate", label: "Start Date", type: "date", default: new Date().toISOString().split("T")[0], required: true },
                       { name: "endDate", label: "End Date (optional, triggers expiry alert)", type: "date" },
-                      { name: "domainName", label: "Add Domain? (optional)", placeholder: "e.g. example.com — leave blank to skip" },
+                      { name: "domainName", label: "Add Domain? (optional)", placeholder: "e.g. example.com: leave blank to skip" },
                       { name: "domainExpiry", label: "Domain Expiry Date (only if domain set)", type: "date" },
                     ],
                     onSubmit: (v) => addRecurringRevenue(v.projectId || null, parseFloat(v.amount), v.frequency, v.description, v.startDate, v.endDate || null, v.domainName || null, v.domainExpiry || null),
@@ -3271,7 +3272,7 @@ export default function App() {
                                 <span className={cn("text-xs tabular-nums", flagged ? "text-red-600 font-semibold" : "text-muted-foreground")}>
                                   {formatDate(item.endDate)}{flagged ? ` · ${formatExpiryDistance(days)}` : ""}
                                 </span>
-                              ) : <span className="text-muted-foreground text-xs">—</span>}
+                              ) : <span className="text-muted-foreground text-xs">-</span>}
                             </TableCell>
                             <TableCell>
                               <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => toggleRecurringRevenue(item.id, item.active)}>
@@ -3391,7 +3392,7 @@ export default function App() {
                             <TableCell className="text-red-600 tabular-nums font-semibold">{currency(item.amount)}</TableCell>
                             <TableCell><Badge variant="outline">{item.frequency}</Badge></TableCell>
                             <TableCell className="text-muted-foreground">{projects.find((p) => p.id === item.projectId)?.name || "General"}</TableCell>
-                            <TableCell className="text-xs text-muted-foreground">{item.endDate ? formatDate(item.endDate) : "—"}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{item.endDate ? formatDate(item.endDate) : "-"}</TableCell>
                             <TableCell>
                               <Button variant="ghost" size="sm" onClick={() => toggleRecurringExpense(item.id, item.active)}>
                                 <Badge variant={item.active ? "default" : "secondary"} className={cn(item.active && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100")}>
@@ -3490,7 +3491,7 @@ export default function App() {
       { name: "amount", label: "Amount (BHD)", type: "number", placeholder: "0.000", required: true, allowZero: true, default: defaults.amount !== undefined && defaults.amount !== null ? String(defaults.amount) : "" },
       { name: "frequency", label: "Frequency", type: "select", options: PAYMENT_FREQUENCIES, default: defaults.frequency || "yearly", required: true },
       { name: "startDate", label: "First due / start date", type: "date", required: true, default: defaults.startDate || "" },
-      { name: "endDate", label: "End date (optional — blank = recurs until you close it)", type: "date", default: defaults.endDate || "" },
+      { name: "endDate", label: "End date (optional: blank = recurs until you close it)", type: "date", default: defaults.endDate || "" },
       { name: "projectId", label: "Link to project (optional)", type: "select", options: projects, placeholder: "No project link", default: defaults.projectId || "" },
       { name: "notes", label: "Notes (optional)", placeholder: "Anything else", default: defaults.notes || "" },
     ];
@@ -3575,7 +3576,7 @@ export default function App() {
               {entry.kind === "schedule" ? (
                 <>
                   <Button size="sm" variant="ghost" className="h-8 w-8 p-0 shrink-0" title="Edit this payment's amount (won't change already-paid periods)" disabled={loading} onClick={() => setModal({
-                    title: `Edit amount — ${entry.item.name}`,
+                    title: `Edit amount: ${entry.item.name}`,
                     fields: [{ name: "amount", label: "Amount (BHD)", type: "number", placeholder: "0.000", required: true, allowZero: true, default: String(entry.item.amount) }],
                     onSubmit: (v) => setPaymentItemAmount(entry.item.id, parseFloat(v.amount)),
                   })}>
@@ -3646,7 +3647,7 @@ export default function App() {
                     ) : (
                       <>
                         <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{currentDays !== null && currentDays < 0 ? "Overdue" : "Due"}</p>
-                        <p className="text-xs tabular-nums">{currentPeriod ? formatDate(currentPeriod) : "—"}</p>
+                        <p className="text-xs tabular-nums">{currentPeriod ? formatDate(currentPeriod) : "-"}</p>
                       </>
                     )}
                   </div>
@@ -3699,7 +3700,7 @@ export default function App() {
                             : overdue ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
                             : "border-input bg-card text-muted-foreground hover:bg-muted",
                         )}
-                        title={existing ? `Paid ${currency(existing.amount ?? item.amount)} — click to mark unpaid` : (overdue ? "Overdue — click to mark paid" : "Upcoming — click to mark paid early")}
+                        title={existing ? `Paid ${currency(existing.amount ?? item.amount)}: click to mark unpaid` : (overdue ? "Overdue: click to mark paid" : "Upcoming: click to mark paid early")}
                       >
                         {existing ? <CheckCircle2 className="mr-1 inline h-3 w-3" /> : null}
                         {formatDate(occ)}
@@ -3711,7 +3712,7 @@ export default function App() {
                     <div className="border-t bg-muted/30 px-4 py-3 space-y-3">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <p className="text-[11px] text-muted-foreground">
-                          Starts {item.startDate ? formatDate(item.startDate) : "—"} · {frequencyLabel(item.frequency)} · click any period to toggle. Wrong start date? Edit (pencil).
+                          Starts {item.startDate ? formatDate(item.startDate) : "-"} · {frequencyLabel(item.frequency)} · click any period to toggle. Wrong start date? Edit (pencil).
                         </p>
                         <div className="flex gap-1.5">
                           <Button size="sm" variant="outline" className="h-7 text-xs" disabled={loading || occurrences.length === 0} onClick={() => markPaidThrough(item, occurrences, todayISO)} title="Mark every period up to today as paid">
@@ -3723,7 +3724,7 @@ export default function App() {
                         </div>
                       </div>
                       {occurrences.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">No occurrences yet — set a start date.</p>
+                        <p className="text-xs text-muted-foreground">No occurrences yet: set a start date.</p>
                       ) : (
                         <>
                           {upcoming.length > 0 && (
@@ -3744,7 +3745,7 @@ export default function App() {
                           <p className="mb-1.5 text-[11px] text-amber-700/80">Paid for dates that don't match the current schedule (start date or frequency changed since). Click to remove.</p>
                           <div className="flex flex-wrap gap-1.5">
                             {[...orphanRows].sort((a, b) => (b.periodDate || "").localeCompare(a.periodDate || "")).map((pp) => (
-                              <button key={pp.id} disabled={loading} onClick={() => togglePaymentPaid(item, pp.periodDate, pp)} className="rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-[11px] tabular-nums text-amber-800 hover:bg-amber-200" title={`Paid ${currency(pp.amount ?? item.amount)} for ${formatDate(pp.periodDate)} — click to remove`}>
+                              <button key={pp.id} disabled={loading} onClick={() => togglePaymentPaid(item, pp.periodDate, pp)} className="rounded-md border border-amber-300 bg-amber-100 px-2 py-1 text-[11px] tabular-nums text-amber-800 hover:bg-amber-200" title={`Paid ${currency(pp.amount ?? item.amount)} for ${formatDate(pp.periodDate)}: click to remove`}>
                                 <X className="mr-1 inline h-3 w-3" />{formatDate(pp.periodDate)}
                               </button>
                             ))}
@@ -3768,7 +3769,7 @@ export default function App() {
             <h1 className="text-2xl font-bold tracking-tight">Payments</h1>
             <p className="text-sm text-muted-foreground">Track incoming &amp; outgoing payments, renewals and domains.</p>
             <p className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">
-              <ListChecks className="h-3.5 w-3.5" /> Tracking &amp; reminders only — does not affect bank balances, profit or margins.
+              <ListChecks className="h-3.5 w-3.5" /> Tracking &amp; reminders only: does not affect bank balances, profit or margins.
             </p>
             <p className="mt-1.5 text-[11px] text-muted-foreground">
               <Clock className="mr-1 inline h-3 w-3" /> Reminder lead time: <b>monthly</b> shows 2 weeks before · <b>yearly</b> shows 3 months before · <b>one-time</b> 30 days before. Items leave “Due soon” once you mark the current period paid.
@@ -3831,7 +3832,7 @@ export default function App() {
           <TabsContent value="outgoing" className="mt-4">
             <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
-                <div><CardTitle className="text-base">Outgoing payments</CardTitle><CardDescription>What we owe — expand a row for its full history</CardDescription></div>
+                <div><CardTitle className="text-base">Outgoing payments</CardTitle><CardDescription>What we owe: expand a row for its full history</CardDescription></div>
                 <Button size="sm" onClick={() => openAdd("outgoing")}><Plus className="mr-1.5 h-4 w-4" /> Add</Button>
               </CardHeader>
               <CardContent><ManageList direction="outgoing" /></CardContent>
@@ -3841,7 +3842,7 @@ export default function App() {
           <TabsContent value="incoming" className="mt-4">
             <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0 pb-4">
-                <div><CardTitle className="text-base">Incoming payments</CardTitle><CardDescription>What clients owe us (AMC, etc.) — expand a row for its full history</CardDescription></div>
+                <div><CardTitle className="text-base">Incoming payments</CardTitle><CardDescription>What clients owe us (AMC, etc.): expand a row for its full history</CardDescription></div>
                 <Button size="sm" onClick={() => openAdd("incoming")}><Plus className="mr-1.5 h-4 w-4" /> Add</Button>
               </CardHeader>
               <CardContent><ManageList direction="incoming" /></CardContent>
@@ -3944,11 +3945,11 @@ export default function App() {
                               {formatExpiryDistance(days)}
                             </Badge>
                           </TableCell>
-                          <TableCell className="tabular-nums text-muted-foreground">{d.renewalCost > 0 ? currency(d.renewalCost) : "—"}</TableCell>
-                          <TableCell className="text-muted-foreground">{project?.name || "—"}</TableCell>
-                          <TableCell className="text-muted-foreground">{recurring?.description || "—"}</TableCell>
-                          <TableCell className="text-muted-foreground">{d.registrar || "—"}</TableCell>
-                          <TableCell>{d.autoRenew ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell className="tabular-nums text-muted-foreground">{d.renewalCost > 0 ? currency(d.renewalCost) : "-"}</TableCell>
+                          <TableCell className="text-muted-foreground">{project?.name || "-"}</TableCell>
+                          <TableCell className="text-muted-foreground">{recurring?.description || "-"}</TableCell>
+                          <TableCell className="text-muted-foreground">{d.registrar || "-"}</TableCell>
+                          <TableCell>{d.autoRenew ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <span className="text-muted-foreground">-</span>}</TableCell>
                           <TableCell>
                             <div className="flex gap-1">
                               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setModal({
@@ -3978,7 +3979,7 @@ export default function App() {
 
   // --- Secret Investment View (yearly) ---
   // Each year, 25% of that year's net profit (all revenue − all expenses incl. bank expenses)
-  // is set aside. At year-end we physically move it out and "mark as moved" — that reduces the
+  // is set aside. At year-end we physically move it out and "mark as moved": that reduces the
   // bank and freezes the year. Browse previous / future years.
   function SecretInvestmentView() {
     const thisYear = new Date().getFullYear();
@@ -4051,7 +4052,7 @@ export default function App() {
                 </Button>
               ) : (
                 <Button size="sm" disabled={due <= 0} onClick={() => setModal({
-                  title: `Move Secret Investment — ${selectedYear}`,
+                  title: `Move Secret Investment: ${selectedYear}`,
                   fields: [
                     { name: "amount", label: "Amount to move (BHD)", type: "number", placeholder: "0.000", required: true, default: due.toFixed(3) },
                     { name: "movedDate", label: "Date moved", type: "date", default: new Date().toISOString().split("T")[0], required: true },
@@ -4111,7 +4112,7 @@ export default function App() {
       return { text: "Vesting", cls: "bg-emerald-100 text-emerald-700 hover:bg-emerald-100" };
     };
     const startModal = (m, existing) => setModal({
-      title: `${existing ? "Change" : "Set"} Start Date — ${m.label}`,
+      title: `${existing ? "Change" : "Set"} Start Date: ${m.label}`,
       fields: [{ name: "startDate", label: "Vesting start date", type: "date", default: existing || new Date().toISOString().split("T")[0], required: true }],
       onSubmit: (v) => setVestingStart(m.key, v.startDate),
     });
@@ -4254,7 +4255,7 @@ export default function App() {
           <StatCard label="Company Valuation" value={currency(valuation)} variant="bank" sub="10x annualized revenue" />
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {PARTNER_META.map((m) => {
             const start = partnerStartOf(m.key);
             const vs = vestingStatus(start);
@@ -4300,7 +4301,7 @@ export default function App() {
             <p>1. Take all revenue received in the last 365 days: {currency(revLast365)}.</p>
             <p>2. The business clock starts at the first recorded money activity{firstActivity ? ` (${formatDate(firstActivity)})` : ""}. While younger than a year, scale to a full year ({daysOfData} days x {(365 / daysOfData).toFixed(2)}): {currency(annualized)}.</p>
             <p>3. Multiply by 10 for the company valuation: {currency(valuation)}.</p>
-            <p>4. Each partner's maximum is 1/3 of that; their current net worth is the vested portion (see Vesting page).</p>
+            <p>4. Each founder's maximum is their share of that (shares / 300,000); their current net worth is the vested portion (see Vesting page).</p>
           </CardContent>
         </Card>
       </div>
@@ -4314,13 +4315,9 @@ export default function App() {
     const monthlyContractRevenue = monthlyPayments.reduce((a, p) => a + p.amount, 0);
     const monthlyRecurringPaid = recurringRevenuePayments.filter((rp) => filterByMonth(rp.periodDate)).reduce((a, rp) => a + rp.amount, 0);
     const monthlyRevenue = monthlyContractRevenue + monthlyRecurringPaid;
-    const monthlyProjectExpenses = projectStats.flatMap((p) => (p.expenses || []).filter((exp) => filterByMonth(exp.date)));
-    const monthlyExpenses = monthlyProjectExpenses.reduce((a, e) => a + e.amount, 0);
-    const monthlyBankSpent = bankSpending.filter((s) => filterByMonth(s.date)).reduce((a, s) => a + s.amount, 0);
-    const monthlySecretSpent = secretInvestmentSpending.filter((s) => filterByMonth(s.date)).reduce((a, s) => a + s.amount, 0);
-    const monthlyBudgetSpent = budgetStats.flatMap((b) => (b.spending || []).filter((s) => filterByMonth(s.date))).reduce((a, s) => a + s.amount, 0);
-    const monthlyProfit = monthlyRevenue - monthlyExpenses;
-    const monthlyOperatingOutflow = monthlyExpenses + monthlyBankSpent + monthlySecretSpent + monthlyBudgetSpent;
+    // Same cash rules as Dashboard and Bank: every operating cost paid this month (project, recurring, bank, budget).
+    const monthlyOperatingOutflow = expensesPaid(filterByMonth);
+    const monthlyProfit = monthlyRevenue - monthlyOperatingOutflow;
     const monthlyDistributions = sumBy(partnerWithdrawals, (x) => x.date, filterByMonth) + sumBy(partnerDividends, (x) => x.date, filterByMonth);
 
     return (
@@ -4332,7 +4329,7 @@ export default function App() {
 
         <Card>
           <CardHeader className="pb-4">
-            <CardTitle className="text-base">Profit & Loss — {new Date(reportMonth + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })}</CardTitle>
+            <CardTitle className="text-base">Profit & Loss: {new Date(reportMonth + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" })}</CardTitle>
             <CardDescription>Revenue vs expenses for the selected month</CardDescription>
           </CardHeader>
           <CardContent>
@@ -4348,7 +4345,7 @@ export default function App() {
         <Card>
           <CardHeader className="pb-4"><CardTitle className="text-base">Partner Summary</CardTitle><CardDescription>All-time earnings, share withdrawals, and bank dividends</CardDescription></CardHeader>
           <CardContent>
-            <div className={cn("grid gap-4", partnerFin.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+            <div className={cn("grid gap-4", partnerFin.length > 3 ? "sm:grid-cols-2 xl:grid-cols-4" : partnerFin.length > 2 ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
               {partnerFin.map((p) => (
                 <StatCard key={p.key} icon={Users} label={p.label} value={currency(p.available)} variant={p.statVariant} sub={`Earned ${currency(p.earned)} · Withdrawn ${currency(p.withdrawn)} · Dividends ${currency(p.dividends)}`} />
               ))}
@@ -4462,7 +4459,7 @@ export default function App() {
                   <TableHeader><TableRow className="bg-muted/50"><TableHead>Project</TableHead><TableHead>Value</TableHead><TableHead>Revenue</TableHead><TableHead>Expenses</TableHead><TableHead>Profit</TableHead><TableHead>Margin</TableHead></TableRow></TableHeader>
                   <TableBody>
                     {projectStats.slice().reverse().map((p) => {
-                      const margin = p.totalPaid > 0 ? ((p.profit / p.totalPaid) * 100).toFixed(1) : p.totalValue === 0 ? "—" : "0.0";
+                      const margin = p.totalPaid > 0 ? ((p.profit / p.totalPaid) * 100).toFixed(1) : p.totalValue === 0 ? "-" : "0.0";
                       return (
                         <TableRow key={p.id} className="cursor-pointer hover:bg-muted/50" onClick={() => openProject(p.id)}>
                           <TableCell className="font-semibold">{p.name}{p.totalValue === 0 && <Badge className="ml-2 bg-emerald-100 text-emerald-700 hover:bg-emerald-100 text-[10px]">Free</Badge>}</TableCell>
@@ -4471,8 +4468,8 @@ export default function App() {
                           <TableCell className="tabular-nums text-red-600">{currency(p.totalExpenses)}</TableCell>
                           <TableCell className={cn("tabular-nums font-semibold", p.profit >= 0 ? "text-emerald-600" : "text-red-600")}>{currency(p.profit)}</TableCell>
                           <TableCell>
-                            <Badge variant={margin === "—" ? "outline" : parseFloat(margin) >= 50 ? "default" : "secondary"} className={cn(margin !== "—" && parseFloat(margin) >= 50 && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100", margin !== "—" && parseFloat(margin) < 0 && "bg-red-100 text-red-700 hover:bg-red-100")}>
-                              {margin === "—" ? "—" : `${margin}%`}
+                            <Badge variant={margin === "-" ? "outline" : parseFloat(margin) >= 50 ? "default" : "secondary"} className={cn(margin !== "-" && parseFloat(margin) >= 50 && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100", margin !== "-" && parseFloat(margin) < 0 && "bg-red-100 text-red-700 hover:bg-red-100")}>
+                              {margin === "-" ? "-" : `${margin}%`}
                             </Badge>
                           </TableCell>
                         </TableRow>
